@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanternlight Garden — a point and click game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23241a4e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffd97a'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #1a1230; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #f5ead2; overflow: hidden; }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; overflow: hidden; background: #2a1a4a; }
+  #game { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; }
+  #titlebar {
+    position: absolute; top: 0; left: 0; right: 0; height: 44px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; background: linear-gradient(rgba(20,10,40,.82), rgba(20,10,40,0));
+    font-size: 20px; letter-spacing: 2px; text-shadow: 0 2px 6px rgba(0,0,0,.7); pointer-events: none;
+  }
+  #titlebar .hint { font-size: 13px; letter-spacing: 1px; opacity: .85; }
+  .hotspot {
+    position: absolute; border: 2px dashed rgba(255, 226, 140, 0); border-radius: 12px;
+    background: rgba(255, 226, 140, 0); cursor: pointer; transition: all .15s ease;
+  }
+  .hotspot:hover, .hotspot:focus-visible {
+    border-color: rgba(255, 226, 140, .95); background: rgba(255, 226, 140, .14);
+    box-shadow: 0 0 18px rgba(255, 226, 140, .45); outline: none;
+  }
+  .hotspot .tag {
+    position: absolute; left: 50%; top: -26px; transform: translateX(-50%);
+    background: rgba(20,10,40,.9); color: #ffe28c; font-size: 13px; padding: 3px 9px;
+    border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .15s; pointer-events: none;
+  }
+  .hotspot:hover .tag, .hotspot:focus-visible .tag { opacity: 1; }
+  .spark {
+    position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+    background: radial-gradient(circle, #fff6c9 0%, #ffd97a 45%, rgba(255,217,122,0) 75%);
+    animation: twinkle 1.6s ease-in-out infinite; pointer-events: none; z-index: 2;
+  }
+  @keyframes twinkle { 0%, 100% { transform: scale(.7); opacity: .55; } 50% { transform: scale(1.25); opacity: 1; } }
+  #dialogue {
+    position: absolute; left: 24px; right: 24px; bottom: 64px; min-height: 56px;
+    background: rgba(24, 12, 46, .88); border: 1px solid rgba(255, 226, 140, .45);
+    border-radius: 12px; padding: 12px 16px; font-size: 18px; line-height: 1.45;
+    box-shadow: 0 4px 18px rgba(0,0,0,.5);
+  }
+  #dialogue .speaker { color: #ffd97a; font-weight: bold; margin-right: 8px; }
+  #inventory {
+    position: absolute; left: 24px; right: 24px; bottom: 10px; height: 44px;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(24, 12, 46, .82); border: 1px solid rgba(255, 226, 140, .3);
+    border-radius: 10px; padding: 5px 12px;
+  }
+  #inventory .label { font-size: 13px; letter-spacing: 2px; color: #cbb8ff; text-transform: uppercase; }
+  #items { display: flex; gap: 10px; align-items: center; }
+  .item {
+    display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 6px;
+    background: #3a2560; border: 1px solid #8a6fd0; border-radius: 8px; cursor: pointer;
+    font-size: 14px; color: #f5ead2;
+  }
+  .item:hover { border-color: #ffd97a; }
+  .item.selected { border-color: #ffd97a; background: #5a3d8a; box-shadow: 0 0 10px rgba(255, 217, 122, .6); }
+  .item svg { width: 22px; height: 22px; }
+  .item.empty { opacity: .45; cursor: default; border-style: dashed; }
+  #win {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(20, 10, 40, .45); z-index: 5;
+  }
+  #win.show { display: flex; }
+  #win .card {
+    background: rgba(30, 16, 58, .95); border: 2px solid #ffd97a; border-radius: 16px;
+    padding: 28px 36px; text-align: center; max-width: 560px; box-shadow: 0 8px 40px rgba(0,0,0,.6);
+  }
+  #win h1 { font-size: 30px; color: #ffd97a; margin-bottom: 10px; }
+  #win p { font-size: 17px; line-height: 1.5; margin-bottom: 18px; }
+  #win button {
+    font-family: inherit; font-size: 16px; padding: 10px 22px; border-radius: 10px;
+    border: 1px solid #ffd97a; background: #ffd97a; color: #2a1a4a; cursor: pointer;
+  }
+  #win button:hover { background: #ffe9ad; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Lanternlight Garden scene"></canvas>
+  <div id="titlebar"><span>🏮 Lanternlight Garden</span><span class="hint">Click the glowing spots · pick up what you find</span></div>
+
+  <button class="hotspot" id="hs-lantern" data-hotspot="lantern" style="left: 700px; top: 190px; width: 120px; height: 240px;" aria-label="Brass lantern"><span class="tag">Brass Lantern</span></button>
+  <button class="hotspot" id="hs-pot" data-hotspot="pot" style="left: 880px; top: 470px; width: 110px; height: 110px;" aria-label="Clay flowerpot"><span class="tag">Clay Flowerpot</span></button>
+  <button class="hotspot" id="hs-well" data-hotspot="well" style="left: 290px; top: 300px; width: 130px; height: 200px;" aria-label="Old well"><span class="tag">Old Well</span></button>
+  <button class="hotspot" id="hs-gate" data-hotspot="gate" style="left: 1060px; top: 260px; width: 140px; height: 220px;" aria-label="Garden gate"><span class="tag">Garden Gate</span></button>
+  <span class="spark" style="left: 759px; top: 330px;"></span>
+  <span class="spark" style="left: 935px; top: 525px;"></span>
+  <span class="spark" style="left: 355px; top: 420px;"></span>
+  <span class="spark" style="left: 1131px; top: 400px;"></span>
+
+  <div id="dialogue" role="status"><span class="speaker">Wren:</span><span id="dialogue-text">Evening falls over Lanternlight Garden, and the old lantern has gone dark. Something in this garden can light it again.</span></div>
+
+  <div id="inventory"><span class="label">Satchel</span><span id="items"></span></div>
+
+  <div id="win"><div class="card">
+    <h1>The light returns!</h1>
+    <p>The lantern burns warm gold again, the gate swings open, and the fireflies dance home to Lanternlight Garden. Wren did it — with a key, a flask of oil, and a little patience.</p>
+    <button id="again">Play again</button>
+  </div></div>
+
+  <div id="status" aria-live="polite"></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
