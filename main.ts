@@ -1,42 +1,68 @@
-// Lanternlight Garden — make.fun entry program (Node 22, standard library only).
-// Copies game/ and screenshots/ from this repository to /output and writes
-// /output/dossier.json with the vendored make.fun library, as the kit requires.
-// Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Lanternlight Garden — make.fun entry program (Node 22+, standard library only).
+// Copies static offline game/ and screenshots/ into MAKEFUN_OUTPUT_DIR (default /output)
+// and emits deterministic canonical dossier.json via vendored vendor/makefun-game.ts.
+// Local verification:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import {
+  closeSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier } from './vendor/makefun-game.ts';
-import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
+import {
+  buildDossier,
+  DOSSIER_MAX_BYTES,
+  DOSSIER_MAX_IMAGES,
+  DossierError,
+  GAME_PATH_MAX_BYTES,
+  INDEX_HTML_MAX_BYTES,
+  type DossierCaps,
+} from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const REPO_ROOT = fileURLToPath(new URL('.', import.meta.url));
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes;
-// the others refuse an entry the scorer would refuse (more than 4 screenshots or
-// one over 256 KiB; more than 993 files in game/ or 48 MiB of game files, in all,
-// or a path under game/ over 1000 bytes).
-const caps: DossierCaps = {
+// Gate caps aligned with make.fun point-and-click bounty requirements.
+const ENTRY_CAPS: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
-try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  console.error(refusalReport(out, 'game', caps, err));
-  process.exitCode = 1;
+
+function stageStaticEntry(sourceRoot: string, targetDir: string): void {
+  mkdirSync(targetDir, { recursive: true, mode: 0o755 });
+  cpSync(join(sourceRoot, 'game'), join(targetDir, 'game'), { recursive: true });
+  const shotsTarget = join(targetDir, 'screenshots');
+  mkdirSync(shotsTarget, { recursive: true, mode: 0o755 });
+  const shotsSource = join(sourceRoot, 'screenshots');
+  if (existsSync(shotsSource)) {
+    cpSync(shotsSource, shotsTarget, { recursive: true });
+  }
 }
+
+function runEntryBuild(): void {
+  stageStaticEntry(REPO_ROOT, OUTPUT_DIR);
+  try {
+    const dossierBytes = buildDossier(OUTPUT_DIR, ENTRY_CAPS);
+    writeFileSync(join(OUTPUT_DIR, 'dossier.json'), dossierBytes, { mode: 0o644 });
+  } catch (err) {
+    if (!(err instanceof DossierError)) throw err;
+    console.error(refusalReport(OUTPUT_DIR, 'game', ENTRY_CAPS, err));
+    process.exitCode = 1;
+  }
+}
+
+runEntryBuild();
 
 // ---- dossier refusals: every refusal buildDossier would make, one line each ----
 

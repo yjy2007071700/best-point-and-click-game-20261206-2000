@@ -3,107 +3,378 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lanternlight Garden — a point and click game</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23241a4e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffd97a'/%3E%3C/svg%3E">
+<title>Lanternlight Garden — Twilight Point-and-Click</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316122c'/%3E%3Cpath d='M10 11h12l-1.5 13h-9z' fill='%23ffd97a' stroke='%239b6e24' stroke-width='1.5'/%3E%3Cpath d='M9 11q7-5 14 0z' fill='%23c8963e'/%3E%3C/svg%3E">
 <style>
+  :root {
+    --ink: #fbf3df;
+    --gold: #ffd97a;
+    --brass: #c89d4c;
+    --brass-dim: rgba(212, 170, 88, 0.48);
+    --panel: rgba(15, 12, 30, 0.92);
+    --panel-soft: rgba(18, 14, 36, 0.82);
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #1a1230; }
-  body { font-family: Georgia, 'Times New Roman', serif; color: #f5ead2; overflow: hidden; }
-  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; overflow: hidden; background: #2a1a4a; }
-  #game { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0b0a18;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  body {
+    font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+    color: var(--ink);
+    user-select: none;
+  }
+  #stage {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    background: #121026;
+    transform-origin: center center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  }
+  #game {
+    position: absolute;
+    inset: 0;
+    width: 1280px;
+    height: 720px;
+    display: block;
+  }
+
+  /* Header Bar */
   #titlebar {
-    position: absolute; top: 0; left: 0; right: 0; height: 44px;
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 48px;
     display: flex; align-items: center; justify-content: space-between;
-    padding: 0 18px; background: linear-gradient(rgba(20,10,40,.82), rgba(20,10,40,0));
-    font-size: 20px; letter-spacing: 2px; text-shadow: 0 2px 6px rgba(0,0,0,.7); pointer-events: none;
+    padding: 0 22px;
+    background: linear-gradient(rgba(10, 8, 24, 0.84), rgba(10, 8, 24, 0));
+    z-index: 4;
+    pointer-events: none;
   }
-  #titlebar .hint { font-size: 13px; letter-spacing: 1px; opacity: .85; }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 21px; font-weight: bold; letter-spacing: 1.8px;
+    color: var(--ink);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  }
+  .brand svg { width: 22px; height: 22px; filter: drop-shadow(0 0 6px rgba(255, 217, 122, 0.6)); }
+  .header-right {
+    display: flex; align-items: center; gap: 14px;
+    pointer-events: auto;
+  }
+  #titlebar .hint {
+    font-size: 13.5px; letter-spacing: 0.9px;
+    color: rgba(247, 236, 208, 0.86);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  }
+  #sound-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid var(--brass-dim);
+    background: rgba(16, 13, 34, 0.72);
+    color: var(--gold); cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  }
+  #sound-toggle:hover { border-color: var(--gold); background: rgba(34, 24, 62, 0.9); transform: scale(1.06); }
+  #sound-toggle svg { width: 16px; height: 16px; }
+
+  /* Interactive Hotspots */
   .hotspot {
-    position: absolute; border: 2px dashed rgba(255, 226, 140, 0); border-radius: 12px;
-    background: rgba(255, 226, 140, 0); cursor: pointer; transition: all .15s ease;
+    position: absolute;
+    border: 2px dashed rgba(255, 222, 132, 0);
+    border-radius: 14px;
+    background: transparent;
+    cursor: pointer;
+    z-index: 3;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
-  .hotspot:hover, .hotspot:focus-visible {
-    border-color: rgba(255, 226, 140, .95); background: rgba(255, 226, 140, .14);
-    box-shadow: 0 0 18px rgba(255, 226, 140, .45); outline: none;
+  .hotspot:hover,
+  .hotspot:focus-visible,
+  .hotspot.is-focused {
+    border-color: rgba(255, 224, 136, 0.96);
+    background: rgba(255, 218, 124, 0.1);
+    box-shadow: 0 0 22px rgba(255, 212, 108, 0.42), inset 0 0 14px rgba(255, 224, 136, 0.14);
+    outline: none;
   }
   .hotspot .tag {
-    position: absolute; left: 50%; top: -26px; transform: translateX(-50%);
-    background: rgba(20,10,40,.9); color: #ffe28c; font-size: 13px; padding: 3px 9px;
-    border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .15s; pointer-events: none;
+    position: absolute;
+    left: 50%; top: -15px;
+    transform: translateX(-50%);
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(15, 11, 30, 0.84);
+    border: 1px solid rgba(220, 178, 94, 0.62);
+    color: #f6e7c4;
+    font-family: inherit;
+    font-size: 13.5px;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    opacity: 0.9;
+    transition: all 0.16s ease;
+    pointer-events: none;
   }
-  .hotspot:hover .tag, .hotspot:focus-visible .tag { opacity: 1; }
-  .spark {
-    position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
-    background: radial-gradient(circle, #fff6c9 0%, #ffd97a 45%, rgba(255,217,122,0) 75%);
-    animation: twinkle 1.6s ease-in-out infinite; pointer-events: none; z-index: 2;
+  .hotspot:hover .tag,
+  .hotspot:focus-visible .tag,
+  .hotspot.is-focused .tag {
+    opacity: 1;
+    top: -19px;
+    background: rgba(28, 18, 52, 0.96);
+    border-color: var(--gold);
+    color: #fff2c2;
+    font-weight: bold;
+    box-shadow: 0 0 14px rgba(255, 214, 112, 0.55), 0 4px 12px rgba(0, 0, 0, 0.65);
   }
-  @keyframes twinkle { 0%, 100% { transform: scale(.7); opacity: .55; } 50% { transform: scale(1.25); opacity: 1; } }
+  .hotspot.is-done .tag {
+    opacity: 0.78;
+    border-color: rgba(206, 178, 122, 0.48);
+  }
+  .hotspot.is-done:hover .tag,
+  .hotspot.is-done.is-focused .tag {
+    opacity: 1;
+  }
+  #stage.is-won .hotspot:not(:hover) .tag {
+    opacity: 0;
+  }
+  .ambient-spot {
+    position: absolute;
+    background: transparent;
+    border: none;
+    cursor: help;
+    z-index: 2;
+  }
+  #stage.has-item .hotspot { cursor: crosshair; }
+
+  /* Single-Line High-Contrast Dialogue Bar */
   #dialogue {
-    position: absolute; left: 24px; right: 24px; bottom: 64px; min-height: 56px;
-    background: rgba(24, 12, 46, .88); border: 1px solid rgba(255, 226, 140, .45);
-    border-radius: 12px; padding: 12px 16px; font-size: 18px; line-height: 1.45;
-    box-shadow: 0 4px 18px rgba(0,0,0,.5);
-  }
-  #dialogue .speaker { color: #ffd97a; font-weight: bold; margin-right: 8px; }
-  #inventory {
-    position: absolute; left: 24px; right: 24px; bottom: 10px; height: 44px;
+    position: absolute;
+    left: 28px; right: 28px; bottom: 72px;
+    height: 58px;
     display: flex; align-items: center; gap: 10px;
-    background: rgba(24, 12, 46, .82); border: 1px solid rgba(255, 226, 140, .3);
-    border-radius: 10px; padding: 5px 12px;
+    padding: 0 22px;
+    background: linear-gradient(180deg, rgba(20, 15, 40, 0.94), rgba(12, 10, 26, 0.95));
+    border: 1.5px solid var(--brass);
+    border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 224, 144, 0.16);
+    font-size: 23px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 5;
   }
-  #inventory .label { font-size: 13px; letter-spacing: 2px; color: #cbb8ff; text-transform: uppercase; }
-  #items { display: flex; gap: 10px; align-items: center; }
+  #dialogue::after {
+    content: '◆';
+    font-size: 9px;
+    color: var(--gold);
+    opacity: 0.72;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  #dialogue::before {
+    content: '◆';
+    font-size: 9px;
+    color: var(--gold);
+    opacity: 0.72;
+    flex-shrink: 0;
+  }
+  #dialogue .speaker {
+    color: var(--gold);
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+  #dialogue-text {
+    color: var(--ink);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Satchel Inventory Strip */
+  #inventory {
+    position: absolute;
+    left: 28px; right: 28px; bottom: 12px;
+    height: 52px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px;
+    background: linear-gradient(180deg, rgba(18, 14, 36, 0.92), rgba(11, 9, 24, 0.94));
+    border: 1px solid var(--brass-dim);
+    border-radius: 11px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    z-index: 5;
+  }
+  .satchel-left {
+    display: flex; align-items: center; gap: 14px;
+  }
+  #inventory .label {
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 2.4px;
+    color: #d8c295;
+    text-transform: uppercase;
+  }
+  #items {
+    display: flex; align-items: center; gap: 12px;
+  }
   .item {
-    display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 6px;
-    background: #3a2560; border: 1px solid #8a6fd0; border-radius: 8px; cursor: pointer;
-    font-size: 14px; color: #f5ead2;
+    display: inline-flex; align-items: center; gap: 9px;
+    height: 38px; padding: 0 15px 0 8px;
+    background: linear-gradient(180deg, #322354, #22173c);
+    border: 1.5px solid rgba(196, 162, 98, 0.55);
+    border-radius: 9px;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 16px;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
-  .item:hover { border-color: #ffd97a; }
-  .item.selected { border-color: #ffd97a; background: #5a3d8a; box-shadow: 0 0 10px rgba(255, 217, 122, .6); }
-  .item svg { width: 22px; height: 22px; }
-  .item.empty { opacity: .45; cursor: default; border-style: dashed; }
+  .item:hover {
+    border-color: var(--gold);
+    background: linear-gradient(180deg, #3e2b66, #291c48);
+  }
+  .item.selected {
+    border-color: #ffe28c;
+    background: linear-gradient(180deg, #5c3f84, #3d265c);
+    color: #fff8de;
+    font-weight: bold;
+    box-shadow: 0 0 16px rgba(255, 214, 110, 0.72), inset 0 0 8px rgba(255, 224, 134, 0.28);
+  }
+  .item .item-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px;
+  }
+  .item .item-icon svg { width: 28px; height: 28px; }
+  .item.empty {
+    height: 34px; padding: 0 14px;
+    background: rgba(26, 20, 48, 0.5);
+    border-style: dashed;
+    border-color: rgba(204, 180, 132, 0.38);
+    color: rgba(235, 222, 194, 0.72);
+    font-size: 15px;
+    font-style: italic;
+    cursor: default;
+  }
+  .satchel-tip {
+    font-size: 13px;
+    color: rgba(226, 208, 172, 0.76);
+    letter-spacing: 0.4px;
+  }
+
+  /* Non-Obstructive Victory Card (Upper-Left sky so Lit Lantern, Wren & Open Gate shine freely!) */
   #win {
-    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
-    background: rgba(20, 10, 40, .45); z-index: 5;
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 58px 0 0 36px;
+    background: rgba(10, 8, 22, 0.12);
+    z-index: 6;
+    pointer-events: none;
   }
   #win.show { display: flex; }
   #win .card {
-    background: rgba(30, 16, 58, .95); border: 2px solid #ffd97a; border-radius: 16px;
-    padding: 28px 36px; text-align: center; max-width: 560px; box-shadow: 0 8px 40px rgba(0,0,0,.6);
+    pointer-events: auto;
+    width: 394px;
+    background: linear-gradient(165deg, rgba(22, 16, 44, 0.93), rgba(14, 11, 30, 0.92));
+    border: 2px solid var(--gold);
+    border-radius: 14px;
+    padding: 16px 22px 17px;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.65), 0 0 28px rgba(255, 204, 96, 0.25);
   }
-  #win h1 { font-size: 30px; color: #ffd97a; margin-bottom: 10px; }
-  #win p { font-size: 17px; line-height: 1.5; margin-bottom: 18px; }
+  #win h1 {
+    font-size: 25px;
+    color: var(--gold);
+    letter-spacing: 0.8px;
+    margin-bottom: 6px;
+    text-shadow: 0 2px 10px rgba(255, 196, 84, 0.35);
+  }
+  #win p {
+    font-size: 14.8px;
+    line-height: 1.46;
+    color: #f4e8cd;
+    margin-bottom: 13px;
+  }
   #win button {
-    font-family: inherit; font-size: 16px; padding: 10px 22px; border-radius: 10px;
-    border: 1px solid #ffd97a; background: #ffd97a; color: #2a1a4a; cursor: pointer;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    padding: 9px 22px;
+    border-radius: 9px;
+    border: 1.5px solid #fff0be;
+    background: linear-gradient(180deg, #ffe28c, #d99f3c);
+    color: #1f1308;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(255, 196, 84, 0.45);
+    transition: transform 0.15s, filter 0.15s;
   }
-  #win button:hover { background: #ffe9ad; }
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #win button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+  #status {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="game" width="1280" height="720" aria-label="Lanternlight Garden scene"></canvas>
-  <div id="titlebar"><span>🏮 Lanternlight Garden</span><span class="hint">Click the glowing spots · pick up what you find</span></div>
 
-  <button class="hotspot" id="hs-lantern" data-hotspot="lantern" style="left: 700px; top: 190px; width: 120px; height: 240px;" aria-label="Brass lantern"><span class="tag">Brass Lantern</span></button>
-  <button class="hotspot" id="hs-pot" data-hotspot="pot" style="left: 880px; top: 470px; width: 110px; height: 110px;" aria-label="Clay flowerpot"><span class="tag">Clay Flowerpot</span></button>
-  <button class="hotspot" id="hs-well" data-hotspot="well" style="left: 290px; top: 300px; width: 130px; height: 200px;" aria-label="Old well"><span class="tag">Old Well</span></button>
-  <button class="hotspot" id="hs-gate" data-hotspot="gate" style="left: 1060px; top: 260px; width: 140px; height: 220px;" aria-label="Garden gate"><span class="tag">Garden Gate</span></button>
-  <span class="spark" style="left: 759px; top: 330px;"></span>
-  <span class="spark" style="left: 935px; top: 525px;"></span>
-  <span class="spark" style="left: 355px; top: 420px;"></span>
-  <span class="spark" style="left: 1131px; top: 400px;"></span>
+  <div id="titlebar">
+    <span class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5a2 2 0 0 1 2 2H10a2 2 0 0 1 2-2Z" fill="#d9a648"/>
+        <path d="M6.5 8.5Q12 4.5 17.5 8.5Z" fill="#c89438" stroke="#2d1a08" stroke-width="1.2"/>
+        <path d="M7.5 8.5h9l-1.2 10H8.7Z" fill="#ffe596" stroke="#8a5d1c" stroke-width="1.3"/>
+        <path d="M12 11.2c1.4 1.6 1.5 3.4 0 4.6-1.5-1.2-1.4-3 0-4.6Z" fill="#ff982e"/>
+        <rect x="7" y="18.5" width="10" height="2.4" rx="1" fill="#c89438"/>
+      </svg>
+      <span>Lanternlight Garden</span>
+    </span>
+    <div class="header-right">
+      <span class="hint">Click what glints · relight the dusk</span>
+      <button id="sound-toggle" type="button" title="Toggle sound" aria-label="Toggle sound">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+          <path class="sound-waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/>
+        </svg>
+      </button>
+    </div>
+  </div>
 
-  <div id="dialogue" role="status"><span class="speaker">Wren:</span><span id="dialogue-text">Evening falls over Lanternlight Garden, and the old lantern has gone dark. Something in this garden can light it again.</span></div>
+  <!-- Optional ambient examine spot for the stone cottage -->
+  <button class="ambient-spot" id="spot-cottage" data-ambient="cottage" style="left: 14px; top: 256px; width: 214px; height: 236px;" aria-label="Stone Cottage"></button>
 
-  <div id="inventory"><span class="label">Satchel</span><span id="items"></span></div>
+  <!-- Four core puzzle hotspots aligned to the hand-painted props -->
+  <button class="hotspot" id="hs-well" data-hotspot="well" style="left: 268px; top: 266px; width: 162px; height: 220px;" aria-label="Old Stone Well"><span class="tag">Old Stone Well</span></button>
+  <button class="hotspot" id="hs-lantern" data-hotspot="lantern" style="left: 658px; top: 196px; width: 124px; height: 286px;" aria-label="Brass Lantern"><span class="tag">Brass Lantern</span></button>
+  <button class="hotspot" id="hs-pot" data-hotspot="pot" style="left: 842px; top: 416px; width: 132px; height: 124px;" aria-label="Clay Flowerpot"><span class="tag">Clay Flowerpot</span></button>
+  <button class="hotspot" id="hs-gate" data-hotspot="gate" style="left: 1036px; top: 244px; width: 174px; height: 238px;" aria-label="Garden Gate"><span class="tag">Garden Gate</span></button>
 
-  <div id="win"><div class="card">
-    <h1>The light returns!</h1>
-    <p>The lantern burns warm gold again, the gate swings open, and the fireflies dance home to Lanternlight Garden. Wren did it — with a key, a flask of oil, and a little patience.</p>
-    <button id="again">Play again</button>
-  </div></div>
+  <div id="dialogue" role="status"><span class="speaker">Wren:</span><span id="dialogue-text">Dusk falls—my lantern's gone cold.</span></div>
+
+  <div id="inventory">
+    <div class="satchel-left">
+      <span class="label">Satchel</span>
+      <span id="items"></span>
+    </div>
+    <span class="satchel-tip" id="satchel-tip">Right-click any spot to inspect</span>
+  </div>
+
+  <div id="win" role="dialog" aria-labelledby="win-title">
+    <div class="card">
+      <h1 id="win-title">Lanternlight Returns</h1>
+      <p>Amber fire warms the dusk, the gate opens to the silver lane, and fireflies drift home. Wren keeps the garden bright for another night.</p>
+      <button id="again" type="button">Play Again</button>
+    </div>
+  </div>
 
   <div id="status" aria-live="polite"></div>
 </div>

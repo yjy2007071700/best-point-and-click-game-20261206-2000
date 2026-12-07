@@ -1,107 +1,257 @@
-// Lanternlight Garden — bootstrap, inventory UI, hotspot wiring and screenshots.
-// Shot mode (?shot=start|play|win&seed=1) stages a fixed state so screenshots
-// are deterministic renders of the game's own code.
-import { createGame, ITEMS } from './logic.js';
-import { createRenderer } from './scene.js';
-import { createAudio } from './audio.js';
+// Lanternlight Garden — entry bootstrap, responsive stage scaling, interaction loop, and screenshot staging.
+// Deterministic shot mode (?shot=play|start|lantern|win) renders exact frames of the live engine.
+
+import { createAudioEngine } from './audio.js';
+import {
+  commandWrenWalk,
+  createWrenController,
+  snapWrenTo,
+  updateWrenMotion,
+} from './characters.js';
+import { DIALOGUE, getDynamicHotspotLabel } from './dialogue.js';
+import { renderSatchel } from './inventory.js';
+import { createPuzzle } from './puzzle.js';
+import { createSceneRenderer } from './scene.js';
 
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
+const shotParam = params.get('shot');
+
+const stageEl = document.getElementById('stage');
 const canvas = document.getElementById('game');
 const dialogueText = document.getElementById('dialogue-text');
 const itemsEl = document.getElementById('items');
+const satchelTipEl = document.getElementById('satchel-tip');
 const statusEl = document.getElementById('status');
 const winEl = document.getElementById('win');
+const soundBtn = document.getElementById('sound-toggle');
+const hotspotEls = [...document.querySelectorAll('.hotspot')];
 
-const game = createGame();
-const renderer = createRenderer(canvas);
-const audio = createAudio();
-const state = game.state;
+const puzzle = createPuzzle();
+const state = puzzle.state;
+const wren = createWrenController();
+const renderer = createSceneRenderer(canvas);
+const audio = createAudioEngine();
 
-const KEY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffd97a" stroke-width="2"><circle cx="8" cy="8" r="4"/><path d="M11 11 L20 20 M16 16 L19 13 M18 18 L21 15"/></svg>';
-const OIL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffd97a" stroke-width="2"><path d="M10 3 L14 3 L15 8 L18 12 A5 5 0 1 1 8 12 L11 8 Z"/><path d="M12 13 L12 18"/></svg>';
+let hoveredHotspot = null;
+let forcedFocusHotspot = null;
 
-function renderInventory() {
-  itemsEl.innerHTML = '';
-  const inv = game.inventory();
-  for (const item of inv) {
-    const b = document.createElement('button');
-    b.className = 'item' + (state.selected === item.id ? ' selected' : '');
-    b.innerHTML = (item.id === 'key' ? KEY_SVG : OIL_SVG) + `<span>${item.name}</span>`;
-    b.title = item.hint;
-    b.setAttribute('aria-label', `${item.name} — ${item.hint}`);
-    b.addEventListener('click', () => {
-      state.selected = state.selected === item.id ? null : item.id;
-      audio.click();
-      if (state.selected) {
-        game.say(`${item.name} in hand. ${item.hint}`);
-      } else {
-        game.say('Wren puts the item away.');
-      }
-      sync();
-    });
-    itemsEl.appendChild(b);
-  }
-  if (inv.length === 0) {
-    const s = document.createElement('span');
-    s.className = 'item empty';
-    s.textContent = 'Empty — click around the garden';
-    itemsEl.appendChild(s);
-  }
+const HOTSPOT_FX = {
+  well: { x: 349, y: 368, color: 'rgba(255, 214, 114, ALPHA)' },
+  pot: { x: 924, y: 520, color: 'rgba(255, 230, 128, ALPHA)' },
+  lantern: { x: 720, y: 290, color: 'rgba(255, 206, 94, ALPHA)' },
+  gate: { x: 1123, y: 382, color: 'rgba(214, 232, 255, ALPHA)' },
+};
+
+export function fitStageToViewport() {
+  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  stageEl.style.transform = `scale(${scale > 0 ? scale : 1})`;
 }
 
-function sync() {
+export function syncUI() {
   dialogueText.textContent = state.dialogue;
   statusEl.textContent = state.dialogue;
-  renderInventory();
-  winEl.classList.toggle('show', state.won);
-  renderer.draw(state, performance.now());
-}
+  stageEl.classList.toggle('has-item', Boolean(state.selected));
+  stageEl.classList.toggle('is-won', state.won);
 
-document.querySelectorAll('.hotspot').forEach((el) => {
-  el.addEventListener('click', () => {
-    const before = state.won;
-    const result = game.clickHotspot(el.dataset.hotspot);
-    if (result === 'key' || result === 'oil') audio.pickup();
-    else if (result === 'unlocked' || result === 'lit') audio.unlock();
-    else audio.click();
-    if (state.won && !before) audio.win();
-    sync();
+  renderSatchel(itemsEl, puzzle.inventory(), state.selected, (itemId) => {
+    puzzle.toggleItem(itemId);
+    audio.click();
+    syncUI();
   });
-});
 
-document.getElementById('again').addEventListener('click', () => {
-  game.reset();
-  sync();
-});
-
-function stageShot(name) {
-  if (name === 'play') {
-    state.hasKey = true; state.hasOil = true;
-    game.say('Two things in hand: a brass key and an oil flask. The lantern first, then the gate.');
-  } else if (name === 'win') {
-    state.hasKey = true; state.hasOil = true;
-    state.lanternOiled = true; state.lanternLit = true; state.gateOpen = true; state.won = true;
-    game.say('The light returns to Lanternlight Garden!');
+  if (state.selected === 'oil') {
+    satchelTipEl.textContent = 'Click the Brass Lantern to pour oil';
+  } else if (state.selected === 'key') {
+    satchelTipEl.textContent = 'Click the Garden Gate to unlock';
+  } else {
+    satchelTipEl.textContent = 'Right-click any spot to inspect';
   }
-  sync();
-  // Paint twice so gradients and glow settle, then signal readiness.
-  let painted = 0;
-  (function paint() {
-    renderer.draw(state, 1200);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  })();
+
+  for (const el of hotspotEls) {
+    const id = el.dataset.hotspot;
+    const tag = el.querySelector('.tag');
+    if (tag) tag.textContent = getDynamicHotspotLabel(id, state);
+    const done =
+      (id === 'pot' && state.hasKey) ||
+      (id === 'well' && state.hasOil) ||
+      (id === 'lantern' && state.lanternLit) ||
+      (id === 'gate' && state.gateOpen);
+    el.classList.toggle('is-done', done);
+    el.classList.toggle('is-focused', forcedFocusHotspot === id);
+  }
+
+  winEl.classList.toggle('show', state.won);
 }
 
-if (shot) {
-  stageShot(shot);
+function triggerHotspotOutcome(hotspotId) {
+  const wasWon = state.won;
+  const result = puzzle.clickHotspot(hotspotId);
+  const fx = HOTSPOT_FX[hotspotId];
+
+  if (result === 'key') {
+    audio.pickupKey();
+    if (fx) renderer.spawnBurst(fx.x, fx.y, fx.color, 20, 105);
+  } else if (result === 'oil') {
+    audio.pickupOil();
+    if (fx) renderer.spawnBurst(fx.x, fx.y, fx.color, 20, 100);
+  } else if (result === 'oiled') {
+    audio.pourOil();
+    if (fx) renderer.spawnBurst(fx.x, fx.y + 16, 'rgba(246, 178, 66, ALPHA)', 16, 75);
+  } else if (result === 'lit') {
+    audio.lightLantern();
+    if (fx) renderer.spawnBurst(fx.x, fx.y, 'rgba(255, 232, 146, ALPHA)', 34, 155);
+  } else if (result === 'unlocked') {
+    audio.unlockGate();
+    if (fx) renderer.spawnBurst(fx.x, fx.y, 'rgba(255, 238, 168, ALPHA)', 26, 125);
+  } else if (result === 'wrong') {
+    audio.wrong();
+  } else {
+    audio.click();
+  }
+
+  if (state.won && !wasWon) {
+    audio.win();
+    renderer.spawnBurst(720, 290, 'rgba(255, 232, 138, ALPHA)', 30, 145);
+    renderer.spawnBurst(1123, 376, 'rgba(218, 235, 255, ALPHA)', 24, 130);
+  }
+
+  syncUI();
+}
+
+export function bindHotspots() {
+  for (const el of hotspotEls) {
+    const id = el.dataset.hotspot;
+    el.addEventListener('mouseenter', () => { hoveredHotspot = id; });
+    el.addEventListener('mouseleave', () => { if (hoveredHotspot === id) hoveredHotspot = null; });
+    el.addEventListener('focus', () => { hoveredHotspot = id; });
+    el.addEventListener('blur', () => { if (hoveredHotspot === id) hoveredHotspot = null; });
+
+    el.addEventListener('click', () => {
+      forcedFocusHotspot = null;
+      commandWrenWalk(wren, id, () => triggerHotspotOutcome(id));
+    });
+
+    el.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      puzzle.examineHotspot(id);
+      audio.click();
+      syncUI();
+    });
+  }
+
+  const cottageEl = document.getElementById('spot-cottage');
+  if (cottageEl) {
+    cottageEl.addEventListener('click', () => {
+      puzzle.clickHotspot('cottage');
+      audio.click();
+      syncUI();
+    });
+  }
+
+  // Click directly on Wren on the canvas for a progress-aware character line
+  canvas.addEventListener('click', (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const cx = ((ev.clientX - rect.left) / rect.width) * 1280;
+    const cy = ((ev.clientY - rect.top) / rect.height) * 720;
+    if (Math.abs(cx - wren.x) <= 34 && cy >= wren.y - 114 && cy <= wren.y + 8) {
+      puzzle.clickHotspot('wren');
+      audio.click();
+      syncUI();
+    }
+  });
+
+  document.getElementById('again').addEventListener('click', () => {
+    puzzle.reset();
+    snapWrenTo(wren, 'center');
+    forcedFocusHotspot = null;
+    audio.click();
+    syncUI();
+  });
+
+  if (soundBtn) {
+    soundBtn.addEventListener('click', () => {
+      const muted = audio.toggleMute();
+      soundBtn.style.opacity = muted ? '0.45' : '1';
+      soundBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    });
+  }
+}
+
+export function stageScreenshot(name) {
+  puzzle.reset();
+  let fixedTime = 2400;
+
+  if (name === 'play') {
+    state.hasKey = true;
+    state.hasOil = true;
+    state.potChecked = true;
+    state.wellChecked = true;
+    state.selected = 'oil';
+    puzzle.say(DIALOGUE.coverShot);
+    snapWrenTo(wren, 'center');
+    forcedFocusHotspot = 'lantern';
+    fixedTime = 3350;
+  } else if (name === 'start') {
+    snapWrenTo(wren, 'center');
+    forcedFocusHotspot = 'pot';
+    fixedTime = 1650;
+  } else if (name === 'lantern') {
+    state.hasKey = true;
+    state.hasOil = true;
+    state.potChecked = true;
+    state.wellChecked = true;
+    state.lanternOiled = true;
+    state.lanternLit = true;
+    state.selected = 'key';
+    puzzle.say(DIALOGUE.lanternLitNow);
+    snapWrenTo(wren, 'lantern');
+    forcedFocusHotspot = 'gate';
+    fixedTime = 3600;
+  } else if (name === 'win') {
+    state.hasKey = true;
+    state.hasOil = true;
+    state.potChecked = true;
+    state.wellChecked = true;
+    state.lanternOiled = true;
+    state.lanternLit = true;
+    state.gateOpen = true;
+    state.won = true;
+    state.selected = null;
+    puzzle.say(DIALOGUE.wonBanner);
+    snapWrenTo(wren, 'lantern');
+    forcedFocusHotspot = null;
+    fixedTime = 4400;
+  }
+
+  syncUI();
+  let frames = 0;
+  function paintShot() {
+    renderer.draw(state, wren, fixedTime, 0, forcedFocusHotspot);
+    frames += 1;
+    if (frames < 2) {
+      requestAnimationFrame(paintShot);
+    } else {
+      window.__shotReady = true;
+    }
+  }
+  paintShot();
+}
+
+fitStageToViewport();
+window.addEventListener('resize', fitStageToViewport);
+bindHotspots();
+
+if (shotParam) {
+  stageScreenshot(shotParam);
 } else {
-  sync();
-  // Gentle firefly shimmer while playing.
-  (function loop(t) {
-    if (!state.won) renderer.draw(state, t);
-    requestAnimationFrame(loop);
-  })(0);
+  syncUI();
+  let lastT = performance.now();
+  function gameLoop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+    updateWrenMotion(wren, dt, () => audio.step());
+    renderer.draw(state, wren, now, dt, hoveredHotspot ?? forcedFocusHotspot);
+    requestAnimationFrame(gameLoop);
+  }
+  requestAnimationFrame(gameLoop);
 }
